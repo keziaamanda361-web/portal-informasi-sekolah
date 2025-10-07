@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Informasi - SMAN 1 DRAMAGA</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #fdf2f8; }
+        .completed { text-decoration: line-through; color: #9ca3af; }
+        .submitted { border-left: 4px solid #34d399; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #fce7f3; }
+        ::-webkit-scrollbar-thumb { background: #f472b6; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #ec4899; }
+        .modal { display: none; }
+        .modal.flex { display: flex; }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #ec4899;
+            animation: spin 1s ease infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-pink-50 text-gray-800">
+
+    <!-- Role Selection Overlay -->
+    <div id="role-selection-overlay" class="fixed inset-0 bg-pink-100 bg-opacity-95 backdrop-blur-sm flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl text-center max-w-md w-full">
+            <h2 class="text-2xl font-bold text-pink-600 mb-2">Selamat Datang!</h2>
+            <p class="text-gray-600 mb-6">Silakan pilih peran Anda untuk masuk.</p>
+            <div class="space-y-3">
+                <button onclick="selectRole('siswa')" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105">Masuk sebagai Siswa</button>
+                <button onclick="selectRole('guru')" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105">Masuk sebagai Guru</button>
+                <button onclick="selectRole('admin')" class="w-full bg-gray-700 hover:bg-gray-800 text-white font-bold py-3 px-4 rounded-lg transition-transform transform hover:scale-105">Masuk sebagai Administrator</button>
+            </div>
+            <div id="student-name-form" class="mt-4" style="display: none;">
+                <input type="text" id="student-name-input" class="w-full p-3 border border-gray-300 rounded-lg mb-2" placeholder="Masukkan Nama Lengkap Anda">
+                <button onclick="loginStudent()" class="w-full bg-pink-600 text-white font-bold py-3 px-4 rounded-lg">Lanjutkan</button>
+            </div>
+            <div id="admin-password-form" class="mt-4" style="display: none;">
+                <input type="password" id="admin-password-input" class="w-full p-3 border border-gray-300 rounded-lg mb-2" placeholder="Masukkan Password Admin">
+                <p id="admin-error-msg" class="text-red-500 text-sm mb-2" style="display: none;">Password salah!</p>
+                <button onclick="loginAdmin()" class="w-full bg-gray-800 text-white font-bold py-3 px-4 rounded-lg">Login</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div id="main-container" class="container mx-auto p-4 sm:p-6 md:p-8 max-w-7xl" style="display: none;">
+        <header class="flex flex-col sm:flex-row items-center justify-between mb-8 pb-4 border-b-2 border-pink-200">
+            <div class="flex items-center gap-4">
+                <img src="https://images.unsplash.com/photo-1560419438-a05b38a7b1b2?q=80&w=1974&auto=format&fit=crop" alt="Logo SMAN 1 DRAMAGA" class="h-16 w-16 sm:h-20 sm:w-20 rounded-full object-cover border-2 border-white shadow-md">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-pink-600">SMAN 1 DRAMAGA</h1>
+                    <p class="text-sm sm:text-base text-gray-600">Portal Informasi Sekolah</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 mt-4 sm:mt-0">
+                 <p id="role-display" class="font-semibold text-pink-600 bg-pink-100 py-2 px-4 rounded-lg text-center"></p>
+                 <button onclick="showRoleSelection()" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg shadow-md">Kembali</button>
+            </div>
+        </header>
+
+        <nav class="flex flex-wrap justify-center gap-2 sm:gap-4 mb-8">
+            <button id="tab-admin-dashboard" onclick="showTab('admin-dashboard')" class="tab-btn bg-white text-gray-700 py-2 px-5 rounded-lg shadow-sm font-semibold transition" style="display: none;">Dashboard</button>
+            <button onclick="showTab('berita')" class="tab-btn active-tab bg-pink-500 text-white py-2 px-5 rounded-lg shadow-sm font-semibold transition">Berita Sekolah</button>
+            <button onclick="showTab('jadwal')" class="tab-btn bg-white text-gray-700 py-2 px-5 rounded-lg shadow-sm font-semibold transition">Jadwal Pelajaran</button>
+            <button onclick="showTab('agenda')" class="tab-btn bg-white text-gray-700 py-2 px-5 rounded-lg shadow-sm font-semibold transition">Agenda Kegiatan</button>
+            <button onclick="showTab('pengumuman')" class="tab-btn bg-white text-gray-700 py-2 px-5 rounded-lg shadow-sm font-semibold transition">Pengumuman Resmi</button>
+            <button onclick="showTab('tugas')" class="tab-btn bg-white text-gray-700 py-2 px-5 rounded-lg shadow-sm font-semibold transition">Tugas Siswa</button>
+        </nav>
+
+        <main id="content-container">
+            <!-- Dynamic Content -->
+            <div id="admin-dashboard-content" class="tab-content" style="display:none;">
+                <h2 class="text-2xl font-bold mb-4 text-pink-700">Dashboard Administrator</h2>
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-lg text-center"><h3 class="font-bold text-lg text-blue-600">Total Tugas Aktif</h3><p id="stats-total-tugas" class="text-4xl font-bold mt-2">0</p></div>
+                    <div class="bg-white p-6 rounded-xl shadow-lg text-center"><h3 class="font-bold text-lg text-green-600">Total Pengumpulan</h3><p id="stats-total-pengumpulan" class="text-4xl font-bold mt-2">0</p></div>
+                    <div class="bg-white p-6 rounded-xl shadow-lg text-center"><h3 class="font-bold text-lg text-pink-600">Pengguna Terdaftar (Simulasi)</h3><p class="text-4xl font-bold mt-2">150</p></div>
+                </div>
+            </div>
+            <div id="berita-content" class="tab-content">
+                 <h2 class="text-2xl font-bold mb-4 text-pink-700">Berita Terkini</h2>
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-xl shadow-lg hover:shadow-2xl transition-shadow duration-300">
+                        <h3 class="font-bold text-lg mb-2 text-pink-600">Tim Robotik Raih Juara Nasional</h3>
+                        <p class="text-gray-600 text-sm mb-3">28 Sep 2025</p>
+                        <p class="text-gray-700">Tim robotik kebanggaan sekolah berhasil meraih medali emas dalam kompetisi robotik tingkat nasional di Jakarta.</p>
+                    </div>
+                </div>
+            </div>
+            <div id="jadwal-content" class="tab-content" style="display:none;">
+                <h2 class="text-2xl font-bold mb-4 text-pink-700">Jadwal Pelajaran Kelas X-A</h2>
+                <div class="bg-white p-6 rounded-xl shadow-lg overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead><tr class="bg-pink-100"><th class="p-3">Waktu</th><th class="p-3">Senin</th><th class="p-3">Selasa</th><th class="p-3">Rabu</th></tr></thead>
+                        <tbody><tr class="border-b"><td class="p-3 font-semibold">07.00-08.30</td><td>Matematika</td><td>B. Indonesia</td><td>Fisika</td></tr>
+                        <tr class="border-b"><td class="p-3 font-semibold">08.30-10.00</td><td>Kimia</td><td>Sejarah</td><td>B. Inggris</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+            <div id="agenda-content" class="tab-content" style="display:none;">
+                 <h2 class="text-2xl font-bold mb-4 text-pink-700">Agenda Kegiatan</h2>
+                 <ul class="space-y-4">
+                    <li class="bg-white p-4 rounded-lg shadow-md flex items-center gap-4">
+                        <div class="bg-pink-100 text-pink-700 p-3 rounded-lg text-center"><p class="font-bold text-2xl">05</p><p class="text-sm">OKT</p></div>
+                        <div><h3 class="font-semibold">Lomba Cerdas Cermat</h3><p class="text-sm text-gray-500">Lokasi: Aula | Waktu: 08.00</p></div>
+                        <button onclick="generateEventIdeas('Lomba Cerdas Cermat')" class="ml-auto bg-purple-500 hover:bg-purple-600 text-white font-bold py-1 px-3 rounded-lg text-sm flex items-center gap-2">✨ Hasilkan Ide</button>
+                    </li>
+                 </ul>
+            </div>
+            <div id="pengumuman-content" class="tab-content" style="display:none;">
+                 <h2 class="text-2xl font-bold mb-4 text-pink-700">Pengumuman Resmi</h2>
+                 <div class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded-md shadow-sm">
+                    <p class="font-bold">Informasi Penting!</p><p>Pelaksanaan Ujian Tengah Semester (UTS) akan dilaksanakan secara daring mulai tanggal 15 Oktober 2025.</p>
+                </div>
+                 <div class="mt-4 flex items-center justify-end">
+                     <button onclick="showSetupModal()" class="bg-pink-500 hover:bg-pink-600 text-white font-bold py-2 px-4 rounded-lg shadow-md">Setup Database</button>
+                 </div>
+            </div>
+            <div id="tugas-content" class="tab-content" style="display:none;">
+                <h2 class="text-2xl font-bold mb-4 text-pink-700">Daftar Tugas Siswa</h2>
+                <div class="bg-white p-6 rounded-xl shadow-lg">
+                    <div id="add-task-form" class="flex flex-col sm:flex-row gap-3 mb-6" style="display: none;">
+                        <input type="text" id="task-input" class="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-400" placeholder="Tulis tugas baru...">
+                        <button onclick="addTask()" class="bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 px-4 rounded-lg shadow-md">Tambah</button>
+                        <button onclick="generateTaskIdea()" class="bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 px-4 rounded-lg shadow-md flex items-center justify-center gap-2">✨ Buat Ide Tugas</button>
+                    </div>
+                    <div id="task-list" class="space-y-3">
+                        <p id="task-placeholder" class="text-center text-gray-500">Memuat tugas...</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="submission-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-lg shadow-2xl p-6 max-w-lg w-full">
+            <h3 class="text-lg font-bold mb-4">Kumpulkan Tugas</h3>
+            <textarea id="submission-content" class="w-full p-2 border rounded-md" rows="4" placeholder="Ketik jawaban atau tempel link tugas di sini..."></textarea>
+            <div class="text-right mt-4 space-x-2"><button onclick="closeModal('submission-modal')" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg">Batal</button><button id="submit-button-modal" class="bg-green-500 text-white px-4 py-2 rounded-lg">Kumpulkan</button></div>
+        </div>
+    </div>
+    <div id="view-submissions-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-lg shadow-2xl p-6 max-w-2xl w-full max-h-[80vh] flex flex-col">
+            <h3 class="text-lg font-bold mb-4">Daftar Pengumpulan Tugas</h3>
+            <div id="submission-list" class="flex-grow overflow-y-auto space-y-3"></div>
+            <div class="text-right mt-4"><button onclick="closeModal('view-submissions-modal')" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg">Tutup</button></div>
+        </div>
+    </div>
+    <div id="setup-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-lg shadow-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <h2 class="text-2xl font-bold mb-4">PENTING: Setup Database Supabase</h2>
+            <p class="mb-4">Untuk menyimpan data secara permanen, ikuti langkah ini. Daftar gratis di <a href="https://supabase.com/" target="_blank" class="text-pink-600 font-semibold">Supabase</a>.</p>
+            <div class="space-y-4 text-sm">
+                 <p>1. Buat proyek baru, lalu pergi ke <strong>Settings > API</strong> untuk menyalin <strong>Project URL</strong> dan <strong>anon public Key</strong>.</p>
+                 <p>2. Tempelkan URL & Key ke variabel <code class="bg-gray-200 p-1 rounded">supabaseUrl</code> dan <code class="bg-gray-200 p-1 rounded">supabaseKey</code> di script file ini.</p>
+                 <p>3. Pergi ke <strong>SQL Editor</strong>, dan jalankan script di bawah ini <strong>SEKALIGUS</strong> untuk membuat 2 tabel yang diperlukan:</p>
+                 <pre class="bg-gray-800 text-white p-3 rounded-md mt-2 text-xs overflow-x-auto">
+CREATE TABLE tugas ( id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, task_name TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW() );
+ALTER TABLE tugas ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public access" ON tugas FOR ALL USING (true);
+
+CREATE TABLE submissions ( id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, task_id BIGINT REFERENCES tugas(id) ON DELETE CASCADE, student_name TEXT NOT NULL, content TEXT, submitted_at TIMESTAMPTZ DEFAULT NOW() );
+ALTER TABLE submissions ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public access on submissions" ON submissions FOR ALL USING (true);
+</pre>
+            </div>
+            <div class="text-right mt-6"><button onclick="closeSetupModal()" class="bg-gray-300 px-4 py-2 rounded-lg">Tutup</button></div>
+        </div>
+    </div>
+    
+    <!-- Gemini Feature Modals -->
+    <div id="idea-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-lg shadow-2xl p-6 max-w-lg w-full">
+            <h3 class="text-lg font-bold mb-4">✨ Ide Tugas dari AI</h3>
+            <div id="idea-content" class="min-h-[100px] bg-gray-50 p-3 rounded"></div>
+            <div class="text-right mt-4"><button onclick="closeModal('idea-modal')" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg">Tutup</button></div>
+        </div>
+    </div>
+
+    <div id="event-idea-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-lg shadow-2xl p-6 max-w-lg w-full">
+            <h3 class="text-lg font-bold mb-4">✨ Ide Acara dari AI</h3>
+            <div id="event-idea-content" class="min-h-[100px] bg-gray-50 p-3 rounded"></div>
+            <div class="text-right mt-4"><button onclick="closeModal('event-idea-modal')" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg">Tutup</button></div>
+        </div>
+    </div>
+
+    <div id="ai-assistance-modal" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-lg shadow-2xl p-6 max-w-2xl w-full max-h-[90vh] flex flex-col">
+            <h3 class="text-lg font-bold mb-2">✨ Minta Bantuan AI</h3>
+            <p class="text-sm text-gray-600 mb-4">Tanya tentang tugasmu. AI akan memberimu petunjuk, bukan jawaban.</p>
+            <div class="bg-pink-50 p-3 rounded-lg mb-3">
+                <p class="font-semibold text-pink-700">Tugas: <span id="ai-task-name"></span></p>
+                <p class="font-semibold text-pink-700 mt-1">Jawabanmu:</p>
+                <p id="ai-submission-content" class="text-sm bg-white p-2 mt-1 rounded whitespace-pre-wrap max-h-24 overflow-y-auto"></p>
+            </div>
+            <textarea id="ai-question" class="w-full p-2 border rounded-md mb-3" rows="2" placeholder="Ketik pertanyaanmu di sini..."></textarea>
+            <button id="ai-submit-question" class="bg-purple-500 text-white px-4 py-2 rounded-lg w-full mb-3">Kirim Pertanyaan</button>
+            <div id="ai-response-container" class="flex-grow bg-gray-100 p-3 rounded-lg overflow-y-auto">
+                <p class="text-center text-gray-500">Jawaban dari AI akan muncul di sini.</p>
+            </div>
+            <div class="text-right mt-4"><button onclick="closeModal('ai-assistance-modal')" class="bg-gray-300 text-gray-800 px-4 py-2 rounded-lg">Tutup</button></div>
+        </div>
+    </div>
+
+    <script>
+        const supabaseUrl = 'MASUKKAN_URL_SUPABASE_ANDA_DI_SINI';
+        const supabaseKey = 'MASUKKAN_ANON_KEY_SUPABASE_ANDA_DI_SINI';
+        const geminiApiKey = ""; // API Key is handled by the execution environment
+
+        let supabaseClient;
+        if (supabaseUrl !== 'MASUKKAN_URL_SUPABASE_ANDA_DI_SINI' && supabaseKey !== 'MASUKKAN_ANON_KEY_SUPABASE_ANDA_DI_SINI') {
+            supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+        }
+
+        let currentUserRole = null;
+        let currentStudentName = null;
+        const ADMIN_PASSWORD = '190708';
+        const DOM = {
+            taskInput: document.getElementById('task-input'),
+            taskList: document.getElementById('task-list'),
+            taskPlaceholder: document.getElementById('task-placeholder'),
+            addTaskForm: document.getElementById('add-task-form'),
+            roleDisplay: document.getElementById('role-display'),
+            studentNameForm: document.getElementById('student-name-form'),
+            adminPasswordForm: document.getElementById('admin-password-form'),
+            allTabs: document.querySelectorAll('.tab-btn'),
+            allContents: document.querySelectorAll('.tab-content'),
+        };
+
+        // --- Gemini API Call Function ---
+        async function callGemini(prompt, loadingElement, resultElement, systemInstruction = null) {
+            loadingElement.innerHTML = '<div class="spinner mx-auto"></div>';
+            
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${geminiApiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+            };
+
+            if (systemInstruction) {
+                payload.systemInstruction = {
+                    parts: [{ text: systemInstruction }]
+                };
+            }
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (text) {
+                    resultElement.innerText = text;
+                } else {
+                    throw new Error("No text found in response");
+                }
+            } catch (error) {
+                console.error("Gemini API call failed:", error);
+                resultElement.innerText = "Maaf, terjadi kesalahan saat menghubungi AI. Coba lagi nanti.";
+            } finally {
+                if(loadingElement.querySelector('.spinner')) {
+                    loadingElement.innerHTML = resultElement.innerHTML;
+                }
+            }
+        }
+
+        function selectRole(role) {
+            DOM.studentNameForm.style.display = 'none';
+            DOM.adminPasswordForm.style.display = 'none';
+            if (role === 'admin') DOM.adminPasswordForm.style.display = 'block';
+            else if (role === 'siswa') DOM.studentNameForm.style.display = 'block';
+            else { currentUserRole = role; finishLogin(); }
+        }
+
+        function loginStudent() {
+            const nameInput = document.getElementById('student-name-input');
+            if (nameInput.value.trim()) {
+                currentUserRole = 'siswa';
+                currentStudentName = nameInput.value.trim();
+                finishLogin();
+            } else {
+                console.error('Nama tidak boleh kosong!');
+            }
+        }
+        function loginAdmin() {
+            const passInput = document.getElementById('admin-password-input');
+            if (passInput.value === ADMIN_PASSWORD) {
+                currentUserRole = 'admin';
+                finishLogin();
+            } else document.getElementById('admin-error-msg').style.display = 'block';
+        }
+
+        function finishLogin() {
+            document.getElementById('role-selection-overlay').style.display = 'none';
+            document.getElementById('main-container').style.display = 'block';
+            updateUIForRole();
+        }
+        
+        function showRoleSelection() {
+            location.reload();
+        }
+
+        function updateUIForRole() {
+            if (!currentUserRole) return;
+            DOM.roleDisplay.textContent = `Peran: ${currentUserRole.charAt(0).toUpperCase() + currentUserRole.slice(1)}`;
+            if (currentStudentName) DOM.roleDisplay.innerHTML += `<br><span class="text-sm font-normal">${currentStudentName}</span>`;
+            
+            DOM.addTaskForm.style.display = (currentUserRole === 'guru' || currentUserRole === 'admin') ? 'flex' : 'none';
+            document.getElementById('tab-admin-dashboard').style.display = (currentUserRole === 'admin') ? 'block' : 'none';
+
+            if (currentUserRole === 'admin') {
+                showTab('admin-dashboard');
+                fetchAdminStats();
+            } else {
+                showTab('berita');
+            }
+            fetchTasks();
+        }
+        
+        function showTab(tabName) {
+            DOM.allContents.forEach(c => c.style.display = 'none');
+            document.getElementById(`${tabName}-content`).style.display = 'block';
+            DOM.allTabs.forEach(t => {
+                t.classList.remove('active-tab', 'bg-pink-500', 'text-white');
+                t.classList.add('bg-white', 'text-gray-700');
+            });
+            const activeTab = document.querySelector(`button[onclick="showTab('${tabName}')"]`);
+            if (activeTab) {
+                activeTab.classList.add('active-tab', 'bg-pink-500', 'text-white');
+                activeTab.classList.remove('bg-white', 'text-gray-700');
+            }
+        }
+
+        async function fetchTasks() {
+            if (!supabaseClient) {
+                DOM.taskPlaceholder.textContent = 'Harap konfigurasikan database Supabase.';
+                return;
+            }
+            DOM.taskPlaceholder.textContent = 'Memuat tugas...';
+            const { data: tasks, error } = await supabaseClient.from('tugas').select('*').order('created_at', { ascending: true });
+            if (error) { console.error(error); return; }
+            
+            let studentSubmissions = [];
+            if (currentUserRole === 'siswa') {
+                const { data, error } = await supabaseClient.from('submissions').select('task_id').eq('student_name', currentStudentName);
+                if (!error) studentSubmissions = data.map(s => s.task_id);
+            }
+            renderTasks(tasks, studentSubmissions);
+        }
+
+        function renderTasks(tasks, studentSubmissions = []) {
+            DOM.taskList.innerHTML = '';
+            if (tasks.length === 0) {
+                DOM.taskPlaceholder.style.display = 'block';
+                DOM.taskPlaceholder.textContent = 'Belum ada tugas.';
+            } else {
+                DOM.taskPlaceholder.style.display = 'none';
+                tasks.forEach(task => {
+                    const isSubmitted = studentSubmissions.includes(task.id);
+                    const taskItem = document.createElement('div');
+                    taskItem.className = `p-3 rounded-lg shadow-sm flex items-center justify-between ${isSubmitted ? 'bg-green-100 submitted' : 'bg-pink-50'}`;
+                    
+                    let buttons = '';
+                    if (currentUserRole === 'siswa') {
+                        let submitButton = `<button onclick="openSubmissionModal(${task.id})" class="text-sm ${isSubmitted ? 'bg-gray-400 cursor-not-allowed' : 'bg-green-500 hover:bg-green-600'} text-white font-semibold py-1 px-3 rounded-md" ${isSubmitted ? 'disabled' : ''}>${isSubmitted ? 'Terkumpul' : 'Kumpulkan'}</button>`;
+                        let aiHelpButton = isSubmitted ? `<button onclick="openAIAssistanceModal(${task.id}, '${task.task_name.replace(/'/g, "\\'")}')" class="text-sm bg-purple-500 hover:bg-purple-600 text-white font-semibold py-1 px-3 rounded-md ml-2">✨ Minta Bantuan</button>` : '';
+                        buttons = submitButton + aiHelpButton;
+                    } else if (currentUserRole === 'guru' || currentUserRole === 'admin') {
+                        buttons = `
+                            <button onclick="viewSubmissions(${task.id})" class="text-sm bg-blue-500 hover:bg-blue-600 text-white font-semibold py-1 px-3 rounded-md mr-2">Lihat</button>
+                            <button onclick="deleteTask(${task.id})" class="text-sm bg-red-500 hover:bg-red-600 text-white font-semibold py-1 px-3 rounded-md">Hapus</button>
+                        `;
+                    }
+                    
+                    taskItem.innerHTML = `
+                        <span class="flex-grow">${task.task_name}</span>
+                        <div class="flex-shrink-0">${buttons}</div>
+                    `;
+                    DOM.taskList.appendChild(taskItem);
+                });
+            }
+        }
+
+        async function addTask() {
+            if (!supabaseClient || !DOM.taskInput.value.trim()) return;
+            const { error } = await supabaseClient.from('tugas').insert({ task_name: DOM.taskInput.value.trim() }).select();
+            if (error) console.error(error);
+            else {
+                DOM.taskInput.value = '';
+                fetchTasks();
+                if(currentUserRole === 'admin') fetchAdminStats();
+            }
+        }
+
+        async function deleteTask(id) {
+            if (!supabaseClient) return;
+            const { error } = await supabaseClient.from('tugas').delete().eq('id', id);
+            if (error) console.error(error);
+            else {
+                fetchTasks();
+                if(currentUserRole === 'admin') fetchAdminStats();
+            }
+        }
+        
+        function openSubmissionModal(taskId) {
+            document.getElementById('submission-modal').classList.add('flex');
+            document.getElementById('submit-button-modal').onclick = () => submitTask(taskId);
+        }
+
+        async function submitTask(taskId) {
+            if (!supabaseClient || !currentStudentName) return;
+            const content = document.getElementById('submission-content').value;
+            const { error } = await supabaseClient.from('submissions').insert({ task_id: taskId, student_name: currentStudentName, content: content });
+            if (error) console.error(error);
+            else {
+                closeModal('submission-modal');
+                fetchTasks();
+            }
+        }
+
+        async function viewSubmissions(taskId) {
+            if (!supabaseClient) return;
+            const { data, error } = await supabaseClient.from('submissions').select('*').eq('task_id', taskId).order('submitted_at', { ascending: false });
+            if (error) { console.error(error); return; }
+            
+            const submissionList = document.getElementById('submission-list');
+            submissionList.innerHTML = '';
+            if (data.length === 0) {
+                submissionList.innerHTML = '<p class="text-gray-500">Belum ada siswa yang mengumpulkan tugas ini.</p>';
+            } else {
+                data.forEach(sub => {
+                    const item = document.createElement('div');
+                    item.className = 'p-3 bg-gray-100 rounded-md';
+                    item.innerHTML = `
+                        <p class="font-bold">${sub.student_name}</p>
+                        <p class="text-sm text-gray-500 mb-1">Dikumpulkan pada: ${new Date(sub.submitted_at).toLocaleString()}</p>
+                        <p class="whitespace-pre-wrap bg-white p-2 rounded">${sub.content || '(Tidak ada konten)'}</p>
+                    `;
+                    submissionList.appendChild(item);
+                });
+            }
+            document.getElementById('view-submissions-modal').classList.add('flex');
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('flex');
+            if(modalId === 'submission-modal') document.getElementById('submission-content').value = '';
+        }
+
+        async function fetchAdminStats() {
+            if (!supabaseClient) return;
+            const { count: taskCount, error: taskError } = await supabaseClient.from('tugas').select('*', { count: 'exact', head: true });
+            const { count: submissionCount, error: subError } = await supabaseClient.from('submissions').select('*', { count: 'exact', head: true });
+            
+            if (!taskError) document.getElementById('stats-total-tugas').textContent = taskCount || 0;
+            if (!subError) document.getElementById('stats-total-pengumpulan').textContent = submissionCount || 0;
+        }
+
+        function showSetupModal() {
+            document.getElementById('setup-modal').classList.add('flex');
+        }
+        function closeSetupModal() {
+            document.getElementById('setup-modal').classList.remove('flex');
+        }
+        
+        // --- Gemini Feature Functions ---
+        function generateTaskIdea() {
+            const modal = document.getElementById('idea-modal');
+            modal.classList.add('flex');
+            const contentDiv = document.getElementById('idea-content');
+            const prompt = "Anda adalah asisten guru untuk SMAN 1 Dramaga. Berikan 3 ide tugas singkat dan menarik untuk mata pelajaran acak tingkat SMA (seperti Matematika, Fisika, Sejarah, Bahasa Indonesia, atau Seni). Format sebagai daftar bernomor.";
+            callGemini(prompt, contentDiv, contentDiv);
+        }
+
+        function generateEventIdeas(eventName) {
+            const modal = document.getElementById('event-idea-modal');
+            modal.classList.add('flex');
+            const contentDiv = document.getElementById('event-idea-content');
+            const prompt = `Anda adalah seorang perencana acara OSIS SMAN 1 Dramaga yang kreatif. Berikan beberapa ide menarik (bisa berupa tema, kegiatan unik, atau slogan) untuk acara sekolah bernama "${eventName}". Buatlah dalam format daftar poin.`;
+            callGemini(prompt, contentDiv, contentDiv);
+        }
+
+        async function openAIAssistanceModal(taskId, taskName) {
+            if (!supabaseClient) return;
+            const modal = document.getElementById('ai-assistance-modal');
+            modal.classList.add('flex');
+            
+            // Reset previous state
+            document.getElementById('ai-task-name').textContent = taskName;
+            document.getElementById('ai-submission-content').textContent = "Memuat jawabanmu...";
+            document.getElementById('ai-question').value = '';
+            document.getElementById('ai-response-container').innerHTML = '<p class="text-center text-gray-500">Jawaban dari AI akan muncul di sini.</p>';
+
+            // Fetch submission content
+            const { data, error } = await supabaseClient.from('submissions').select('content').eq('task_id', taskId).eq('student_name', currentStudentName).single();
+            
+            if(error || !data) {
+                document.getElementById('ai-submission-content').textContent = "Tidak dapat memuat jawaban.";
+                return;
+            }
+            const submissionContent = data.content;
+            document.getElementById('ai-submission-content').textContent = submissionContent;
+
+            document.getElementById('ai-submit-question').onclick = () => getAIAssistance(taskName, submissionContent);
+        }
+
+        function getAIAssistance(taskName, submissionContent) {
+            const userQuestion = document.getElementById('ai-question').value;
+            if (!userQuestion.trim()) return;
+
+            const responseContainer = document.getElementById('ai-response-container');
+            const systemInstruction = "Anda adalah seorang tutor AI yang membantu, ramah, dan mendukung untuk siswa SMA. Tujuan Anda bukan memberikan jawaban langsung, tetapi membimbing siswa untuk menemukan jawaban sendiri. Ajukan pertanyaan balik, berikan petunjuk, atau jelaskan konsep terkait tanpa menyelesaikan tugas untuk mereka.";
+            const prompt = `Tugas sekolahnya adalah: "${taskName}". Jawaban saya: "${submissionContent}". Pertanyaan saya adalah: "${userQuestion}". Berikan saya petunjuk atau panduan untuk berpikir, jangan berikan jawaban akhirnya.`;
+            
+            callGemini(prompt, responseContainer, responseContainer, systemInstruction);
+        }
+
+        // --- Initial Check ---
+        if (!supabaseClient) {
+            showTab('pengumuman');
+            const tabsToDisable = ['berita', 'jadwal', 'agenda', 'tugas'];
+            tabsToDisable.forEach(tabId => {
+                 const tabButton = document.querySelector(`button[onclick="showTab('${tabId}')"]`);
+                 if(tabButton) {
+                    tabButton.disabled = true;
+                    tabButton.classList.add('opacity-50', 'cursor-not-allowed');
+                 }
+            });
+            console.warn("Supabase client not initialized. Please configure your URL and Key.");
+        }
+    </script>
+</body>
+</html>
+
